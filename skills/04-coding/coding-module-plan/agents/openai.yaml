@@ -1,0 +1,4 @@
+interface:
+  display_name: "模块开发计划"
+  short_description: "核对需求与真实代码，追踪全版本进度并生成可执行的逐功能开发计划"
+  default_prompt: "使用 $coding-module-plan 核对并确认 PRD、全量功能清单、原型和真实前后端代码，初始化进度并为一个模块生成可交给 AI 开发的计划。"
