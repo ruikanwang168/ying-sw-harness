@@ -1,4 +1,0 @@
-interface:
-  display_name: "功能研发优先级与模块计划"
-  short_description: "沿用需求模块和功能，分析研发优先级与依赖，逐模块生成研发计划"
-  default_prompt: "使用 $coding-plan 根据提供的需求、原型和现有代码分析功能研发优先级与依赖，生成研发顺序总览，并从首个可规划模块开始逐模块生成研发计划。"
