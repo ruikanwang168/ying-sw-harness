@@ -17,15 +17,18 @@ from tempfile import NamedTemporaryFile
 
 FEATURE_HEADER = "模块|一级菜单|二级菜单|三级菜单|功能描述|功能说明|变更类型".split("|")
 MODULE_HEADER = "模块|覆盖功能|直接前置模块及交付条件|开发批次".split("|")
-PLAN_SECTIONS = ["背景与检索", "数据库", "接口", "页面", "验收"]
-LEGACY_PLAN_SECTIONS = ["需求与定位", "前置条件", "实施步骤", "数据库", "接口", "页面", "验收与完成"]
+PLAN_SECTIONS = ["开发定位", "页面", "接口", "数据库"]
+LEGACY_PLAN_SECTIONS = (
+    ["背景与检索", "数据库", "接口", "页面", "验收"],
+    ["需求与定位", "前置条件", "实施步骤", "数据库", "接口", "页面", "验收与完成"],
+)
 REVIEW_SECTIONS = ["材料与版本", "需求覆盖与裁决", "用户确认"]
 MATERIALS = ["PRD", "全量功能清单", "原型", "现有前端", "现有后端"]
 INITIAL = {"plan": "pending", "development": "not_started", "acceptance": "not_started"}
 STATES = {
     "plan": {"pending", "blocked", "ready"},
     "development": {"not_started", "in_progress", "done"},
-    "acceptance": {"not_started", "failed", "passed"},
+    "acceptance": {"not_started", "blocked", "failed", "passed"},
 }
 
 
@@ -235,7 +238,10 @@ def plan_digest(root, feature_id, feature):
     require(fields.get("feature_id") == feature_id and fields.get("module_id") == feature["module_id"],
             f"{feature_id} 的计划编号与进度不一致")
     sections = markdown_sections(body)
-    require(list(sections) in (PLAN_SECTIONS, LEGACY_PLAN_SECTIONS) and all(sections.values()),
+    headings = list(sections)
+    compact = ("开发定位" in sections and len(sections) > 1
+               and headings == [heading for heading in PLAN_SECTIONS if heading in sections])
+    require((compact or headings in LEGACY_PLAN_SECTIONS) and all(sections.values()),
             f"{feature_id} 的计划章节须按模板填写正文")
     return sha256(path)
 
@@ -268,6 +274,13 @@ def prerequisites(data, feature):
     return set(feature["depends_on"]) | set(module["required_features"])
 
 
+def unfinished_prerequisites(data, feature):
+    return [
+        dependency for dependency in sorted(prerequisites(data, feature))
+        if data["features"][dependency]["development"]["state"] != "done"
+    ]
+
+
 def check_execution(data, root, *, plan_ids=None):
     for feature_id, feature in data["features"].items():
         if feature["plan"]["state"] == "ready" and (plan_ids is None or feature_id in plan_ids):
@@ -275,9 +288,8 @@ def check_execution(data, root, *, plan_ids=None):
                     f"{feature_id} 的就绪计划已变化，请重新审查")
         if feature["development"]["state"] != "not_started":
             require(feature["plan"]["state"] == "ready", f"{feature_id} 开发前必须有就绪计划")
-            for dependency in sorted(prerequisites(data, feature)):
-                require(data["features"][dependency]["development"]["state"] == "done",
-                        f"{feature_id} 开发前须确认 {dependency} 已完成")
+            if missing := unfinished_prerequisites(data, feature):
+                raise ValueError(f"{feature_id} 开发前须确认 {'、'.join(missing)} 已完成")
         if feature["acceptance"]["state"] != "not_started":
             require(feature["development"]["state"] == "done", f"{feature_id} 验收前必须完成开发")
 
@@ -351,13 +363,31 @@ def next_module(data):
 def status_report(data):
     counts = {phase: dict.fromkeys(sorted(states), 0) for phase, states in STATES.items()}
     blocked = {}
+    development_ready = []
+    development_waiting = {}
+    acceptance_pending = {}
     for feature_id, feature in data["features"].items():
         for phase in STATES:
             counts[phase][feature[phase]["state"]] += 1
-        if feature["plan"]["state"] == "blocked":
+        plan_state = feature["plan"]["state"]
+        development_state = feature["development"]["state"]
+        if plan_state == "blocked":
             blocked[feature_id] = feature["plan"]["evidence"]
+        if plan_state == "ready" and development_state == "not_started":
+            if missing := unfinished_prerequisites(data, feature):
+                development_waiting[feature_id] = missing
+            else:
+                development_ready.append(feature_id)
+        acceptance = feature["acceptance"]
+        if development_state == "done" and acceptance["state"] != "passed":
+            acceptance_pending[feature_id] = {
+                "state": acceptance["state"],
+                "evidence": acceptance.get("evidence", ""),
+            }
     return {"modules": len(data["modules"]), "features": len(data["features"]),
-            "states": counts, "blocked": blocked, "next": next_module(data)}
+            "states": counts, "blocked": blocked, "next": next_module(data),
+            "development_ready": development_ready, "development_waiting": development_waiting,
+            "acceptance_pending": acceptance_pending}
 
 
 def main():

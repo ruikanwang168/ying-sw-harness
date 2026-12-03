@@ -229,14 +229,30 @@ class ProgressCliTests(unittest.TestCase):
         self.update("acceptance", "passed", "实际查询并确认接口与页面的异常原因一致。")
         self.run_cli("validate", self.progress)
 
-    def test_legacy_plan_stays_valid_and_incomplete_compact_plan_is_rejected(self):
+    def test_legacy_plans_and_short_plan_without_database_changes(self):
         self.write_review()
         self.init()
         self.write_plan(PLAN.split("## 验收")[0])
         self.update("plan", "ready", "已审核。", success=False)
-        self.write_plan(LEGACY_PLAN)
-        self.update("plan", "ready", "已审核。")
-        self.run_cli("validate", self.progress)
+        short_plan = PLAN.split("## 背景与检索")[0] + """## 开发定位
+
+PRD「退款进度」，修改 refund/query.py。
+
+## 页面
+
+退款列表展示异常原因，空值沿用现有提示。
+
+## 接口
+
+GET /refunds 返回可为空的 reason，沿用退款列表权限。
+"""
+        self.write_plan(short_plan.split("## 页面")[0])
+        self.update("plan", "ready", "已审核。", success=False)
+        for contents in (LEGACY_PLAN, PLAN, short_plan):
+            with self.subTest(headings=contents.count("## ")):
+                self.write_plan(contents)
+                self.update("plan", "ready", "已审核。")
+                self.run_cli("validate", self.progress)
 
     def test_development_requires_deliveries_listed_only_at_module_level(self):
         self.catalog.write_text(
@@ -254,9 +270,41 @@ class ProgressCliTests(unittest.TestCase):
         self.run_cli(*base, *start, success=False)
         self.write_plan()
         self.update("plan", "ready", "已审核。")
+        report = json.loads(self.run_cli("status", self.progress))
+        self.assertEqual(report["development_ready"], ["F-001"])
+        self.assertEqual(report["development_waiting"], {"F-002": ["F-001"]})
         self.update("development", "done", "查询已交付，测试通过。")
+        report = json.loads(self.run_cli("status", self.progress))
+        self.assertEqual(report["development_ready"], ["F-002"])
+        self.assertEqual(report["development_waiting"], {})
         self.run_cli(*base, *start)
+        report = json.loads(self.run_cli("status", self.progress))
+        self.assertEqual(report["development_ready"], [])
         self.run_cli("validate", self.progress)
+
+    def test_status_tracks_acceptance_blockers_and_retries(self):
+        self.write_review()
+        self.init()
+        self.write_plan()
+        self.update("plan", "ready", "已审核。")
+        reason = "待为隔离环境配置测试角色。"
+        self.update("acceptance", "blocked", reason, success=False)
+        self.update("development", "done", "代码已实现。")
+        for state, evidence in (
+            ("not_started", ""),
+            ("blocked", reason),
+            ("failed", "权限回归未通过，等待复验。"),
+        ):
+            with self.subTest(state=state):
+                if evidence:
+                    self.update("acceptance", state, evidence)
+                report = json.loads(self.run_cli("status", self.progress))
+                self.assertEqual(
+                    report["acceptance_pending"], {"F-001": {"state": state, "evidence": evidence}},
+                )
+        self.update("acceptance", "passed", "联测和权限回归通过。")
+        report = json.loads(self.run_cli("status", self.progress))
+        self.assertEqual(report["acceptance_pending"], {})
 
 
 if __name__ == "__main__":
