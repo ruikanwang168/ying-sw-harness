@@ -47,17 +47,9 @@ module_id: M-001
 
 # F-001 异常原因
 
-## 需求与定位
+## 背景与检索
 
-在 PRD「退款进度」的退款列表展示异常原因。
-
-## 前置条件
-
-沿用现有查询能力，可先独立实现。
-
-## 实施步骤
-
-在 refund/query.py 的 lookup 中复用当前进度记录的原因字段。
+在 PRD「退款进度」的退款列表展示异常原因，沿用 refund/query.py 的 lookup 查询。
 
 ## 数据库
 
@@ -71,10 +63,15 @@ GET /refunds 的每项记录返回可为空的字符串 reason。
 
 退款列表展示 reason，值为空时显示已有空值提示。
 
-## 验收与完成
+## 验收
 
 使用含异常原因的退款记录查询列表，确认页面和接口返回同一原因。
 """
+LEGACY_PLAN = PLAN.replace("## 背景与检索", "## 需求与定位").replace(
+    "## 数据库",
+    "## 前置条件\n\n沿用现有查询能力。\n\n"
+    "## 实施步骤\n\n复用当前进度记录的原因字段。\n\n## 数据库",
+).replace("## 验收", "## 验收与完成")
 REVIEW_BODY = """
 ## 材料与版本
 
@@ -230,6 +227,15 @@ class ProgressCliTests(unittest.TestCase):
         self.update("development", "done", "已提交变更，退款查询测试通过。")
         self.update("acceptance", "passed", success=False)
         self.update("acceptance", "passed", "实际查询并确认接口与页面的异常原因一致。")
+        self.run_cli("validate", self.progress)
+
+    def test_legacy_plan_stays_valid_and_incomplete_compact_plan_is_rejected(self):
+        self.write_review()
+        self.init()
+        self.write_plan(PLAN.split("## 验收")[0])
+        self.update("plan", "ready", "已审核。", success=False)
+        self.write_plan(LEGACY_PLAN)
+        self.update("plan", "ready", "已审核。")
         self.run_cli("validate", self.progress)
 
     def test_development_requires_deliveries_listed_only_at_module_level(self):

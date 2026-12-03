@@ -17,7 +17,8 @@ from tempfile import NamedTemporaryFile
 
 FEATURE_HEADER = "模块|一级菜单|二级菜单|三级菜单|功能描述|功能说明|变更类型".split("|")
 MODULE_HEADER = "模块|覆盖功能|直接前置模块及交付条件|开发批次".split("|")
-SECTIONS = ["需求与定位", "前置条件", "实施步骤", "数据库", "接口", "页面", "验收与完成"]
+PLAN_SECTIONS = ["背景与检索", "数据库", "接口", "页面", "验收"]
+LEGACY_PLAN_SECTIONS = ["需求与定位", "前置条件", "实施步骤", "数据库", "接口", "页面", "验收与完成"]
 REVIEW_SECTIONS = ["材料与版本", "需求覆盖与裁决", "用户确认"]
 MATERIALS = ["PRD", "全量功能清单", "原型", "现有前端", "现有后端"]
 INITIAL = {"plan": "pending", "development": "not_started", "acceptance": "not_started"}
@@ -234,8 +235,8 @@ def plan_digest(root, feature_id, feature):
     require(fields.get("feature_id") == feature_id and fields.get("module_id") == feature["module_id"],
             f"{feature_id} 的计划编号与进度不一致")
     sections = markdown_sections(body)
-    require(list(sections) == SECTIONS and all(sections.values()),
-            f"{feature_id} 的计划七个章节须按模板填写正文")
+    require(list(sections) in (PLAN_SECTIONS, LEGACY_PLAN_SECTIONS) and all(sections.values()),
+            f"{feature_id} 的计划章节须按模板填写正文")
     return sha256(path)
 
 
