@@ -1,4 +1,4 @@
 interface:
   display_name: "业务需求梳理与场景澄清"
-  short_description: "将调研资料、售前材料、客户业务描述或模糊业务想法整理成可交接的《业务需求梳理文档》，支持 brief/standard/deep 三种输出厚度"
-  default_prompt: "用 $disc-biz-brief 澄清这个业务场景，把源资料整理为结构化的《业务需求梳理文档》，作为下游产品工作的输入。请按需选择输出厚度：brief、standard 或 deep。"
+  short_description: "结合调研资料、历史需求、当前源码或业务想法，梳理业务场景、现状与待确认问题，形成可交接文档"
+  default_prompt: "用 $disc-biz-brief 根据已有资料梳理业务场景，区分历史约定、当前实现与本次诉求。涉及源码时沿相关业务闭环深入核验关键逻辑和关联影响，保留证据与核验缺口。按需选择 brief、standard 或 deep 文档厚度。"
